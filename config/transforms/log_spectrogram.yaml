@@ -1,0 +1,70 @@
+# @package _global_
+to_tensor:
+  _target_: emg2qwerty.transforms.ToTensor
+  fields: [emg_left, emg_right]
+
+bandpass_filter:
+  _target_: emg2qwerty.transforms.BandpassFilter
+  sample_rate: 2000
+  lowcut_hz: 20.0
+  highcut_hz: 500.0
+
+gaussian_noise:
+  _target_: emg2qwerty.transforms.AddGaussianNoise
+  std: 0.0
+
+amplitude_scaling:
+  _target_: emg2qwerty.transforms.RandomAmplitudeScaling
+  low: 0.95
+  high: 1.05
+
+band_rotation:
+  _target_: emg2qwerty.transforms.ForEach  # i.i.d rotation offset for each band
+  transform:
+    _target_: emg2qwerty.transforms.RandomBandRotation
+    offsets: [-1, 0, 1]
+
+temporal_jitter:
+  _target_: emg2qwerty.transforms.TemporalAlignmentJitter
+  max_offset: 120  # Max 60ms jitter for 2kHz EMG
+
+logspec:
+  _target_: emg2qwerty.transforms.LogSpectrogram
+  n_fft: 64
+  hop_length: 16  # Downsamples from 2kHz to 125Hz
+
+time_warp:
+  _target_: emg2qwerty.transforms.TimeWarp
+  low: 0.95
+  high: 1.05
+
+channel_subset:
+  _target_: emg2qwerty.transforms.ChannelSubset
+  n_channels: 16
+
+specaug:
+  _target_: emg2qwerty.transforms.SpecAugment
+  n_time_masks: 3
+  time_mask_param: 25  # Max 200ms per time mask for 125Hz spectrogram
+  n_freq_masks: 2
+  freq_mask_param: 4
+
+transforms:
+  train:
+    - ${to_tensor}
+    - ${bandpass_filter}
+    - ${gaussian_noise}
+    - ${amplitude_scaling}
+    - ${band_rotation}
+    - ${temporal_jitter}
+    - ${logspec}
+    - ${channel_subset}
+    - ${time_warp}
+    - ${specaug}
+
+  val:
+    - ${to_tensor}
+    - ${logspec}
+    - ${channel_subset}
+
+  test: ${transforms.val}
